@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to TinyGPT are documented in this file.
+
+## [0.1.0] - 2026-12-27 (In Progress)
+
+### Architectural Decisions & Context
+- Audited the original learning notebooks in `notebooks/` (Nov 5–9, 2026) and kept them untouched as an archival trail.
+- **Root-cause fix planned:** The original `training.ipynb` trained a `vocab_size=512` model on 65 character-tokenizer IDs (leaving 447 output logits unused), and `10-text-generation.ipynb` decoded those character IDs with `bpe.decode(...)`, producing garbled ASCII/control-character output.
+- Refactoring into an installable `src/tinygpt/` package with unit tests, typed checkpoints carrying `tokenizer_type`, and a matched Char vs BPE comparison measured in **bits-per-character (BPC)**.
+
+### Added
+- Repository scaffolding: `.gitignore`, `pyproject.toml`, `LICENSE` (MIT), `CHANGELOG.md`, `src/tinygpt/`.
+- `src/tinygpt/tokenizer.py`: `CharacterTokenizer`, `BPETokenizer` (cached `token_bytes`, `save()`/`load()`, safe UTF-8 decoding with configurable `errors`, strict ID validation), and unified `load_tokenizer()`.
+- `tests/test_tokenizer.py`: Unit tests covering round-trips, `<UNK>` fallback, Unicode, tie-break determinism, early merge stop, save/load parity, invalid token IDs, and malformed UTF-8 handling.
+
+### Rollback / Escape Plan
+- Original notebooks and local data/checkpoints remain intact and untouched in `notebooks/`, `dataset/`, and `tokenizer/`.

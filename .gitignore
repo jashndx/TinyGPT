@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+.venv-win/
+venv/
+
+# Local artifacts & checkpoints
+*.pt
+*.pth
+*.ckpt
+notebooks/checkpoints/
+runs/
+artifacts/
+
+# Dataset (downloaded via scripts/download_data.py)
+dataset/input.txt
+dataset/cleaned.txt
+dataset/processed/
+
+# Generated tokenizer caches (reproducible from training script)
+tokenizer/*.json
+
+# IDE / OS
+.vscode/
+.DS_Store
+Thumbs.db
+*.ipynb_checkpoints/
