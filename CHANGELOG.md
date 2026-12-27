@@ -24,7 +24,7 @@ All notable changes to TinyGPT are documented in this file.
 - `src/tinygpt/train.py` & `tests/test_train.py`: Config-driven CPU/CUDA training CLI saving `tokenizer.json`, `checkpoint.pt`, `best_checkpoint.pt`, `metrics.json`, and `loss_curve.png`; logs both nats/token and fair **bits-per-character (BPC)** with `tokenizer_type` stamped into every checkpoint (`weights_only=True`-safe).
 - `src/tinygpt/generate.py` & `tests/test_generate.py`: Autoregressive generation CLI with greedy (`temperature=0.0`), temperature, and `top_k` sampling, context cropping, and strict checkpoint↔tokenizer type/vocab mismatch guards.
 - `.github/workflows/ci.yml` & `scripts/compare_runs.py`: GitHub Actions CI matrix (Python 3.11/3.12, CPU PyTorch + pytest) and Char vs BPE comparison script emitting a Markdown metrics table plus dual-panel `comparison_bpc.png`.
-- `README.md` & `assets/comparison_bpc.png`: Portfolio documentation with bug postmortem, real Kaggle results, methodology caveats, samples, and quickstart.
+- `README.md` & `assets/comparison_bpc.png`: Portfolio documentation with Mermaid architecture diagram, real Kaggle results, methodology caveats, samples, quickstart, and AI assistance disclosure.
 
 ### Rollback / Escape Plan
 - Original notebooks and local data/checkpoints remain intact and untouched in `notebooks/`, `dataset/`, and `tokenizer/`.

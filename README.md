@@ -4,24 +4,31 @@
 
 A minimal decoder-only GPT implemented from scratch in PyTorch, paired with both a character-level tokenizer and a byte-level BPE tokenizer written without external tokenization libraries.
 
-The repository started as a series of learning notebooks (preserved in [`notebooks/`](notebooks/)) and was refactored into a small, tested package to fix a silent tokenizer mismatch bug and compare character-level and BPE tokenization fairly in **bits per character (BPC)**.
+The repository started as a series of learning notebooks (preserved in [`notebooks/`](notebooks/)) and is organized as a small, tested Python package comparing character-level and BPE tokenization in **bits per character (BPC)**.
 
 ---
 
-## What changed from the notebooks
+## Architecture
 
-The original notebooks produced corrupted output during generation:
+Each input sequence of token IDs passes through learned token and positional embeddings, four Pre-LN Transformer blocks, a final LayerNorm, and a linear language-modeling head.
 
-```text
-ROMEO:+\x01'\x01:.?\x018/-.99\x01,+'29\x012!+9...
+```mermaid
+flowchart TD
+    A["Token IDs (B, T)"] --> B["Token + Position Embedding (B, T, 128)"]
+    B --> C["Dropout (0.1)"]
+    subgraph Block["4x TransformerBlock (Pre-LN)"]
+        direction TB
+        D1["LayerNorm -> Causal Multi-Head Attention (4 heads, 1/sqrt(d_k)) -> Dropout"] --> D2["Residual Add"]
+        D2 --> D3["LayerNorm -> FFN (128 -> 512 -> 128, ReLU) -> Dropout"]
+        D3 --> D4["Residual Add"]
+    end
+    C --> D1
+    D4 --> E["Final LayerNorm"]
+    E --> F["Linear LM Head (128 -> vocab_size)"]
+    F --> G["Logits (B, T, vocab_size)"]
 ```
 
-Inspecting the saved outputs traced the problem to two places:
-
-1. `embedding.ipynb` fed character-level token IDs (`0..64`) into training while setting `VOCAB_SIZE = 512` from the BPE tokenizer, leaving 447 of the 512 output logits unused.
-2. `10-text-generation.ipynb` decoded those character IDs with `bpe.decode(...)`, mapping newline (`0`) to `\x00`, space (`1`) to `\x01`, and `'e'` (`43`) to `'+'`.
-
-In the refactored package, every saved tokenizer file and model checkpoint records both `tokenizer_type` (`"char"` or `"bpe"`) and `vocab_size`. Loading a mismatched pair raises a `ValueError` immediately rather than silently producing invalid text.
+Every saved tokenizer JSON and model checkpoint records `tokenizer_type` (`"char"` or `"bpe"`) and `vocab_size`. Loading a mismatched pair raises a `ValueError` immediately.
 
 ---
 
@@ -194,6 +201,10 @@ The suite (`pytest`, run on Python 3.11 and 3.12 in CI) covers:
 - Run a character-matched comparison with a cosine learning-rate schedule to separate tokenization efficiency from character exposure and context length.
 - Ablate `GELU` vs. `ReLU`, `RMSNorm` vs. `LayerNorm`, and `--tie-weights` under the same evaluation harness.
 - Add a KV-cache implementation and benchmark decoding latency against naive recomputation.
+
+## AI assistance
+
+The core tokenizer, attention, Transformer block, training loop, and generation logic originated in the learning notebooks in [`notebooks/`](notebooks/). AI assistance was used to refactor that code into `src/tinygpt/`, write the test suite and CLI scripts, and edit this README. All reported metrics and sample outputs come directly from runs executed on Kaggle CUDA.
 
 ## License
 
