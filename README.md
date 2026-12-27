@@ -1,76 +1,79 @@
 # TinyGPT
 
 [![CI](https://github.com/jashndx/TinyGPT/actions/workflows/ci.yml/badge.svg)](https://github.com/jashndx/TinyGPT/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
-![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-A clean, from-scratch decoder-only GPT implemented in PyTorch — including both a **character-level tokenizer** and a **byte-level BPE tokenizer** written without `tiktoken` or Hugging Face `tokenizers` — refactored from archival learning notebooks into a tested Python package with a fair **bits-per-character (BPC)** comparison.
+A minimal decoder-only GPT implemented from scratch in PyTorch, paired with both a character-level tokenizer and a byte-level BPE tokenizer written without external tokenization libraries.
 
----
-
-## Highlights
-
-- **Built from scratch:** `CharacterTokenizer`, byte-level `BPETokenizer`, learned token + positional embeddings, causal multi-head self-attention, Pre-LN Transformer blocks, AdamW training loop, and `temperature` / `top_k` sampling.
-- **No silent tokenizer mismatches:** Every saved tokenizer JSON and checkpoint records `tokenizer_type` (`"char"` or `"bpe"`) and `vocab_size`; generation fails loudly on any mismatch.
-- **Fair cross-tokenizer evaluation:** Logs both cross-entropy (`nats/token`) and **bits-per-character (BPC)** so Char and BPE runs are compared on the same character-level scale.
-- **Tested fundamentals (47 tests):** Causal future-leakage verification, finite gradient checks, tiny-batch overfit sanity test, tokenizer round-trips (ASCII + Unicode + malformed UTF-8), deterministic tie-breaking, and checkpoint↔tokenizer mismatch guards.
+The repository started as a series of learning notebooks (preserved in [`notebooks/`](notebooks/)) and was refactored into a small, tested package to fix a silent tokenizer mismatch bug and compare character-level and BPE tokenization fairly in **bits per character (BPC)**.
 
 ---
 
-## Real Bug Postmortem (Why I Refactored the Notebooks)
+## What changed from the notebooks
 
-The original notebooks in [`notebooks/`](notebooks/) produced garbled output like:
+The original notebooks produced corrupted output during generation:
 
 ```text
 ROMEO:+\x01'\x01:.?\x018/-.99\x01,+'29\x012!+9...
 ```
 
-Auditing the outputs revealed a **silent tokenizer mismatch**:
-1. `embedding.ipynb` passed **character-tokenizer IDs (`0..64`)** into training while setting `VOCAB_SIZE = 512` (from BPE), leaving **447 of 512 output logits completely unused**.
-2. `10-text-generation.ipynb` then decoded those character IDs using **`bpe.decode(...)`**, mapping char `0` (`'\n'`) → byte `0` (`'\x00'`), char `1` (`' '`) → byte `1` (`'\x01'`), and char `43` (`'e'`) → byte `43` (`'+'`).
+Inspecting the saved outputs traced the problem to two places:
 
-Fixing this and adding structural guards (`tokenizer_type` + `vocab_size` assertions on load) turned gibberish into readable Shakespeare dialogue on the exact same Pre-LN architecture.
+1. `embedding.ipynb` fed character-level token IDs (`0..64`) into training while setting `VOCAB_SIZE = 512` from the BPE tokenizer, leaving 447 of the 512 output logits unused.
+2. `10-text-generation.ipynb` decoded those character IDs with `bpe.decode(...)`, mapping newline (`0`) to `\x00`, space (`1`) to `\x01`, and `'e'` (`43`) to `'+'`.
+
+In the refactored package, every saved tokenizer file and model checkpoint records both `tokenizer_type` (`"char"` or `"bpe"`) and `vocab_size`. Loading a mismatched pair raises a `ValueError` immediately rather than silently producing invalid text.
 
 ---
 
-## Char vs BPE Experiment (Tiny Shakespeare, CUDA)
+## Char vs. BPE on Tiny Shakespeare
 
-Both runs share the exact same dataset (`input.txt`, `1,115,394` bytes, SHA-256 `86C4E6AA...2DC565ED`), contiguous `90/10` split (`1,003,854` train chars / `111,540` val chars), tokenizers fit **only on `train_text`**, architecture (`n_embd=128`, `n_heads=4`, `n_layers=4`, `block_size=128`, `dropout=0.1`), and optimization (`batch_size=64`, `max_iters=3000`, `lr=3e-4`, `weight_decay=0.01`, `grad_clip=1.0`, `seed=42`).
+Both experiments use the same corpus (`input.txt`, 1,115,394 bytes, SHA-256 `86C4E6AA9DB7C042EC79F339DCB96D42B0075E16B8FC2E86BF0CA57E2DC565ED`), a contiguous 90/10 split (1,003,854 training characters and 111,540 validation characters), and tokenizers fit strictly on the training split.
 
-![Validation Loss vs Bits per Character](assets/comparison_bpc.png)
+Architecture and training settings are held constant across both runs:
+
+- **Model:** 4 Pre-LN Transformer blocks, `n_embd=128`, `n_heads=4`, `block_size=128`, ReLU feed-forward (`4x`), `dropout=0.1`
+- **Optimization:** AdamW (`lr=3e-4`, `weight_decay=0.01`), gradient clipping `1.0`, `batch_size=64`, `max_iters=3000`, `seed=42`
+- **Hardware:** CUDA (`torch 2.11.0+cu130`)
+
+![Validation loss in nats per token alongside validation bits per character](assets/comparison_bpc.png)
 
 | Metric | Char | BPE |
 |---|---:|---:|
 | Tokenizer | Char | BPE |
-| Vocab size | 66 | 512 |
+| Vocabulary size | 66 | 512 |
 | Parameters | 825,154 | 939,776 |
-| Train tokens | 1,003,854 | 627,346 |
-| Tokens / char (val) | 1.000 | 0.638 |
-| Final val loss (nats/tok) | 1.7164 | 2.4626 |
-| **Final val BPC** | **2.476** | **2.267** |
-| Best val BPC (step) | 2.476 (@3000) | 2.267 (@3000) |
-| Throughput (tok/s) | 210,550 | 198,500 |
+| Training tokens | 1,003,854 | 627,346 |
+| Tokens per character (val) | 1.000 | 0.638 |
+| Final val loss (nats/token) | 1.7164 | 2.4626 |
+| Final val BPC | 2.476 | 2.267 |
+| Best val BPC (step) | 2.476 (step 3000) | 2.267 (step 3000) |
+| Throughput (tokens/s) | 210,550 | 198,500 |
 | Wall time (s) | 116.7 | 123.8 |
-| Device | cuda (PyTorch 2.11.0+cu130) | cuda (PyTorch 2.11.0+cu130) |
 
-### Key Takeaway: Why Raw Loss Lies Across Tokenizers
+### Reading the comparison
 
-Comparing raw cross-entropy (`nats/token`) makes **Char (`1.7164`) look dramatically better than BPE (`2.4626`)**. That is misleading because each BPE token represents more characters (`1 / 0.638 ≈ 1.57` chars/token on validation). Converting to **bits-per-character**:
+Raw cross-entropy loss (`nats/token`) makes the character model look substantially better (`1.7164` vs. `2.4626`). That comparison is not apples-to-apples because each BPE token represents roughly `1.57` characters on the validation set (`1 / 0.638`). Expressing loss in bits per character puts both tokenizers on the same unit:
 
 $$\text{BPC} = \frac{L_{\text{nats/token}}}{\ln(2)} \times \frac{N_{\text{tokens}}}{N_{\text{chars}}}$$
 
-flips the result completely: **BPE beats Char at every logged step (`2.267` vs `2.476` BPC at step 3000, −0.209 BPC / ~8.4% lower).**
+Under BPC, the ranking reverses: BPE outperforms Char at every evaluation step, finishing **0.209 BPC lower** (`2.267` vs. `2.476`).
 
-### Methodological Caveats (Honest Accounting)
-- Matching `max_iters × batch_size × block_size` gives both runs the same **token compute budget** (`24,576,000` tokens seen), **not** the same character budget: because BPE compresses text (`0.625 tok/char` on train), BPE sees ~1.6× more characters per step and an effective context window of ~205 characters vs 128 for Char.
-- BPE also has `114,622` more embedding/head parameters (`939,776` vs `825,154`).
-- Both validation BPC curves were still decreasing at step `3000`, so neither run reached full convergence.
+### Limitations of this comparison
+
+A few factors are not held equal and should be kept in mind:
+
+- **Character exposure and context:** Matching `max_iters × batch_size × block_size` gives both runs the same token budget (24,576,000 tokens seen), not the same character budget. Because BPE averages `0.625` tokens per character on the training split, it sees roughly 1.6× more characters per step and an effective context window of ~205 characters versus 128 for Char.
+- **Parameter count:** The larger vocabulary adds 114,622 parameters to the token embedding table and output projection (939,776 vs. 825,154).
+- **Convergence:** Validation BPC was still declining at step 3000 for both models (`best_step = 3000`), so neither run has converged.
 
 ---
 
-## Generated Samples (`prompt="ROMEO:"`, `temperature=0.8`, `top_k=40`, `seed=42`)
+## Sample outputs
 
-**Char (`vocab=66`, 300 new tokens, `2.476 bpc`):**
+Generated with `prompt="ROMEO:"`, `temperature=0.8`, `top_k=40`, and `seed=42` from each run's `best_checkpoint.pt`.
+
+**Char (300 new tokens, 2.476 BPC):**
+
 ```text
 ROMEO:
 Far that that done good a mode all of your consues.
@@ -86,7 +89,8 @@ Of a be lass of thou know destly here the was down:
 T
 ```
 
-**BPE (`vocab=512`, 200 new tokens, `2.267 bpc`):**
+**BPE (200 new tokens, 2.267 BPC):**
+
 ```text
 ROMEO:
 
@@ -106,42 +110,48 @@ Nay, no splace
 
 ---
 
-## Architecture & Repository Structure
+## Structure
 
 ```text
 TinyGPT/
 ├── src/tinygpt/
-│   ├── tokenizer.py      # CharacterTokenizer, byte-level BPETokenizer, unified load_tokenizer()
-│   ├── data.py           # Line-ending normalization, contiguous split, sliding-window Dataset
-│   ├── model.py          # GPTConfig + Pre-LN GPTLanguageModel (ReLU FFN, persistent=False tril)
-│   ├── train.py          # Config-driven CLI, BPC logging, best/final checkpoints, loss plots
-│   └── generate.py       # Greedy / temperature / top_k sampling + strict tokenizer guard
-├── tests/                # 47 pytest unit, causal-leakage, overfit, and smoke tests
+│   ├── tokenizer.py      # CharacterTokenizer, byte-level BPETokenizer, load_tokenizer()
+│   ├── data.py           # Text loading, contiguous split, Dataset and DataLoader helpers
+│   ├── model.py          # GPTConfig and Pre-LN GPTLanguageModel
+│   ├── train.py          # Training CLI with BPC tracking, checkpointing, and loss plots
+│   └── generate.py       # Greedy / temperature / top-k sampling with mismatch checks
+├── tests/                # 47 pytest tests (causal masking, overfit check, round-trips, guards)
 ├── scripts/
-│   ├── download_data.py  # Reproducible Tiny Shakespeare downloader (SHA-256 reported)
-│   └── compare_runs.py   # Generates Markdown comparison table + dual-panel BPC figure
+│   ├── download_data.py  # Downloads Tiny Shakespeare and prints SHA-256
+│   └── compare_runs.py   # Produces the Markdown table and BPC comparison plot
 ├── assets/
 │   └── comparison_bpc.png
-├── notebooks/            # Archival Nov 2026 learning notebooks (kept untouched)
+├── notebooks/            # Original archival learning notebooks
 └── .github/workflows/ci.yml
 ```
 
+Notable implementation details:
+
+- **Byte-level safety:** `BPETokenizer.decode()` defaults to `errors="replace"` so incomplete UTF-8 byte sequences emitted early in training do not raise `UnicodeDecodeError`, while tests assert exact round-trips with `errors="strict"`.
+- **Clean checkpoints:** Causal masks (`tril`) are registered with `persistent=False` so deterministic lower-triangular tensors are not serialized. Checkpoints load with `weights_only=True`.
+- **Deterministic data and vocabulary:** BPE breaks frequency ties lexicographically, training uses a seeded `torch.Generator`, and validation uses `drop_last=False`.
+
 ---
 
-## Quickstart
+## Usage
 
 ```bash
 git clone https://github.com/jashndx/TinyGPT.git
 cd TinyGPT
 pip install -e ".[dev]"
 
-# Run full unit & smoke test suite
 pytest
-
-# Download Tiny Shakespeare (1,115,394 bytes)
 python scripts/download_data.py
+```
 
-# Train Char baseline and BPE model (auto-selects CUDA if available)
+Train both baselines (auto-selects CUDA when available):
+
+```bash
 python -m tinygpt.train \
   --tokenizer char --output-dir runs/char_shakespeare \
   --batch-size 64 --max-iters 3000 --eval-interval 250 --eval-iters 40 \
@@ -151,14 +161,16 @@ python -m tinygpt.train \
   --tokenizer bpe --bpe-vocab-size 512 --output-dir runs/bpe_shakespeare \
   --batch-size 64 --max-iters 3000 --eval-interval 250 --eval-iters 40 \
   --lr 3e-4 --seed 42 --device auto
+```
 
-# Compare both runs fairly in BPC
+Compare runs and generate text:
+
+```bash
 python scripts/compare_runs.py \
   --char-metrics runs/char_shakespeare/metrics.json \
   --bpe-metrics runs/bpe_shakespeare/metrics.json \
   --plot-out assets/comparison_bpc.png
 
-# Generate text from a saved checkpoint
 python -m tinygpt.generate \
   --checkpoint runs/bpe_shakespeare/best_checkpoint.pt \
   --prompt "ROMEO:" --max-new-tokens 200 --temperature 0.8 --top-k 40 --seed 42
@@ -166,14 +178,23 @@ python -m tinygpt.generate \
 
 ---
 
-## Limitations & Planned Next Steps
+## Tests
 
-- Run a **character-matched** convergence experiment (plus cosine LR schedule) to separate BPE's compression benefit from its larger effective context window and parameter count.
-- Controlled architectural ablations on the same harness: `GELU` vs `ReLU`, `RMSNorm` vs `LayerNorm`, and `--tie-weights`.
-- Add a KV-cache decoding benchmark to compare naive `O(T²)` generation against cached step-by-step decoding.
+The suite (`pytest`, run on Python 3.11 and 3.12 in CI) covers:
+
+- Tokenizer round-trips (ASCII and Unicode), `<UNK>` handling, tie-break determinism, early merge stopping, save/load parity, and malformed UTF-8 handling.
+- Contiguous splitting, next-token shift invariants, and seeded DataLoader determinism.
+- Exact parameter count parity with the original notebooks (`939,776` at default config), causal future-leakage invariance, finite gradients on every parameter, weight tying, and a tiny-batch overfit check.
+- End-to-end `char` and `bpe` training smoke tests, greedy/temperature/`top_k` sampling, context cropping, and cross-tokenizer checkpoint rejection.
 
 ---
 
+## Next steps
+
+- Run a character-matched comparison with a cosine learning-rate schedule to separate tokenization efficiency from character exposure and context length.
+- Ablate `GELU` vs. `ReLU`, `RMSNorm` vs. `LayerNorm`, and `--tie-weights` under the same evaluation harness.
+- Add a KV-cache implementation and benchmark decoding latency against naive recomputation.
+
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT. See [`LICENSE`](LICENSE).
