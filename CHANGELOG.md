@@ -16,6 +16,7 @@ All notable changes to TinyGPT are documented in this file.
 - `src/tinygpt/data.py` & `tests/test_data.py`: Line-ending normalization, contiguous `split_text()`, sliding-window `LanguageModelDataset`, and reproducible seeded `create_dataloaders()` (validation uses `drop_last=False` so small val sets are never silently empty).
 - `scripts/download_data.py`: Reproducible Tiny Shakespeare downloader with SHA-256 reporting.
 - `src/tinygpt/model.py` & `tests/test_model.py`: `GPTConfig` + Pre-LN `GPTLanguageModel` matching the archival notebook architecture (exact `939,776` params on default config), added attention dropout, `persistent=False` on causal `tril` buffers, optional weight tying, causal-mask future-leakage test, finite-gradient check, and tiny-batch overfit sanity test.
+- `src/tinygpt/train.py` & `tests/test_train.py`: Config-driven CPU/CUDA training CLI saving `tokenizer.json`, `checkpoint.pt`, `best_checkpoint.pt`, `metrics.json`, and `loss_curve.png`; logs both nats/token and fair **bits-per-character (BPC)** with `tokenizer_type` stamped into every checkpoint (`weights_only=True`-safe).
 
 ### Rollback / Escape Plan
 - Original notebooks and local data/checkpoints remain intact and untouched in `notebooks/`, `dataset/`, and `tokenizer/`.
