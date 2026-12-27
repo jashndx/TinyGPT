@@ -13,6 +13,8 @@ All notable changes to TinyGPT are documented in this file.
 - Repository scaffolding: `.gitignore`, `pyproject.toml`, `LICENSE` (MIT), `CHANGELOG.md`, `src/tinygpt/`.
 - `src/tinygpt/tokenizer.py`: `CharacterTokenizer`, `BPETokenizer` (cached `token_bytes`, `save()`/`load()`, safe UTF-8 decoding with configurable `errors`, strict ID validation), and unified `load_tokenizer()`.
 - `tests/test_tokenizer.py`: Unit tests covering round-trips, `<UNK>` fallback, Unicode, tie-break determinism, early merge stop, save/load parity, invalid token IDs, and malformed UTF-8 handling.
+- `src/tinygpt/data.py` & `tests/test_data.py`: Line-ending normalization, contiguous `split_text()`, sliding-window `LanguageModelDataset`, and reproducible seeded `create_dataloaders()` (validation uses `drop_last=False` so small val sets are never silently empty).
+- `scripts/download_data.py`: Reproducible Tiny Shakespeare downloader with SHA-256 reporting.
 
 ### Rollback / Escape Plan
 - Original notebooks and local data/checkpoints remain intact and untouched in `notebooks/`, `dataset/`, and `tokenizer/`.
