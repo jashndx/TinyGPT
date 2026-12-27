@@ -15,6 +15,7 @@ All notable changes to TinyGPT are documented in this file.
 - `tests/test_tokenizer.py`: Unit tests covering round-trips, `<UNK>` fallback, Unicode, tie-break determinism, early merge stop, save/load parity, invalid token IDs, and malformed UTF-8 handling.
 - `src/tinygpt/data.py` & `tests/test_data.py`: Line-ending normalization, contiguous `split_text()`, sliding-window `LanguageModelDataset`, and reproducible seeded `create_dataloaders()` (validation uses `drop_last=False` so small val sets are never silently empty).
 - `scripts/download_data.py`: Reproducible Tiny Shakespeare downloader with SHA-256 reporting.
+- `src/tinygpt/model.py` & `tests/test_model.py`: `GPTConfig` + Pre-LN `GPTLanguageModel` matching the archival notebook architecture (exact `939,776` params on default config), added attention dropout, `persistent=False` on causal `tril` buffers, optional weight tying, causal-mask future-leakage test, finite-gradient check, and tiny-batch overfit sanity test.
 
 ### Rollback / Escape Plan
 - Original notebooks and local data/checkpoints remain intact and untouched in `notebooks/`, `dataset/`, and `tokenizer/`.
